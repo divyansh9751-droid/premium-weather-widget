@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weather Widget</title>
+<style>
+
+  :root {
+    color-scheme: light;
+    --ink: #10243a;
+    --muted: #60758b;
+    --glass: rgba(255, 255, 255, .78);
+    --line: rgba(255, 255, 255, .72);
+    --blue: #2563eb;
+    --shadow: 0 24px 70px rgba(30, 64, 110, .18);
+  }
+  * { box-sizing: border-box; }
+  html { min-height: 100%; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 22px;
+    overflow-x: hidden;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+      "Segoe UI", Roboto, "Noto Sans", sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(ellipse at 12% 12%, rgba(255,255,255,.9) 0, transparent 32%),
+      radial-gradient(ellipse at 88% 18%, rgba(147,197,253,.75) 0, transparent 34%),
+      linear-gradient(135deg, #c6e4ff 0%, #dcecff 42%, #f8e7c8 100%);
+    position: relative;
+    isolation: isolate;
+  }
+  body::before, body::after {
+    content: "";
+    position: fixed;
+    z-index: -1;
+    width:  min(72vw, 520px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    filter: blur(3px);
+    opacity: .45;
+    pointer-events: none;
+    animation: drift 18s ease-in-out infinite alternate;
+  }
+  body::before {
+    top: -22%;
+    right: -18%;
+    background: radial-gradient(circle, rgba(96,165,250,.55), rgba(96,165,250,0) 68%);
+  }
+  body::after {
+    bottom: -30%;
+    left: -20%;
+    background: radial-gradient(circle, rgba(251,191,116,.55), rgba(251,191,116,0) 68%);
+    animation-delay: -8s;
+  }
+  .widget {
+    width: min(100%, 470px);
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 30px;
+    padding: 25px;
+    background: var(--glass);
+    box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.9);
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
+    animation: card-in .7s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .widget::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 5px;
+    background: linear-gradient(90deg, #38bdf8, #6366f1, #fbbf24);
+  }
+  .search-wrap { position: relative; display: flex; gap: 9px; }
+  .search-wrap input {
+    min-width: 0;
+    flex: 1;
+    padding: 12px 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(148,163,184,.25);
+    background: rgba(255,255,255,.76);
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+    outline: none;
+    box-shadow: inset 0 1px 2px rgba(15,23,42,.035);
+    transition: border-color .2s, box-shadow .2s, background .2s;
+  }
+  .search-wrap input:focus {
+    border-color: rgba(37,99,235,.55);
+    background: #fff;
+    box-shadow: 0 0 0 4px rgba(59,130,246,.12);
+  }
+  #locate {
+    width: 45px;
+    height: 45px;
+    border-radius: 50%;
+    border: 1px solid rgba(148,163,184,.25);
+    background: linear-gradient(145deg, #fff, #edf5ff);
+    color: #2563eb;
+    font-size: 21px;
+    cursor: pointer;
+    flex-shrink: 0;
+    box-shadow: 0 5px 14px rgba(37,99,235,.10);
+    transition: transform .2s, box-shadow .2s;
+  }
+  #locate:active { transform: scale(.94); }
+  #suggestions {
+    position: absolute;
+    top: calc(100% + 7px);
+    left: 0;
+    right: 54px;
+    z-index: 10;
+    list-style: none;
+    margin: 0;
+    padding: 7px;
+    background: rgba(255,255,255,.97);
+    border: 1px solid rgba(148,163,184,.22);
+    border-radius: 16px;
+    box-shadow: 0 14px 32px rgba(15,23,42,.14);
+  }
+  #suggestions button {
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: 0;
+    padding: 11px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    font: inherit;
+    font-size: 14px;
+    color: var(--ink);
+  }
+  #suggestions button:hover { background: #eff6ff; }
+  [hidden] { display: none !important; }
+  .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-top: 23px;
+  }
+  h1 {
+    font-size: clamp(21px, 5vw, 26px);
+    line-height: 1.15;
+    letter-spacing: -.8px;
+    font-weight: 780;
+    margin: 0;
+    color: #102a46;
+  }
+  h2 {
+    font-size: 14px;
+    letter-spacing: .2px;
+    font-weight: 750;
+    margin: 23px 0 11px;
+    color: #29445f;
+  }
+  .muted { color: var(--muted); font-size: 13px; margin: 5px 0 0; }
+  .date-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 8px;
+    color: #526b84;
+    font-family: "Avenir Next", "Segoe UI", Roboto, sans-serif;
+    font-size: 12.5px;
+    font-weight: 650;
+    letter-spacing: .18px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+    text-transform: none;
+    opacity: .94;
+  }
+  .date-time::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    flex: 0 0 6px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #38bdf8, #6366f1);
+    box-shadow: 0 0 0 3px rgba(99,102,241,.10);
+  }
+  .unit-toggle {
+    display: flex;
+    flex-shrink: 0;
+    padding: 3px;
+    gap: 2px;
+    border: 1px solid rgba(148,163,184,.2);
+    border-radius: 999px;
+    background: rgba(226,237,249,.72);
+  }
+  .unit-toggle button {
+    border: 0;
+    background: transparent;
+    color: #58718a;
+    padding: 7px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 750;
+    transition: background .2s, color .2s, box-shadow .2s;
+  }
+  .unit-toggle button.active {
+    background: #173b66;
+    color: white;
+    box-shadow: 0 3px 8px rgba(23,59,102,.2);
+  }
+  .status {
+    min-height: 18px;
+    font-size: 11px;
+    line-height: 1.4;
+    color: #9a6414;
+    margin-top: 8px;
+  }
+  .current {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin: 8px 0 20px;
+    padding: 17px 17px 16px;
+    border-radius: 23px;
+    background: linear-gradient(135deg, rgba(219,239,255,.88), rgba(255,255,255,.74) 58%, rgba(255,239,210,.68));
+    border: 1px solid rgba(255,255,255,.82);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.9);
+  }
+  .icon {
+    font-size: 67px;
+    line-height: 1;
+    filter: drop-shadow(0 7px 9px rgba(54,104,155,.15));
+    animation: weather-float 4s ease-in-out infinite;
+  }
+  #temp {
+    font-size: clamp(48px, 12vw, 62px);
+    line-height: .98;
+    font-weight: 800;
+    letter-spacing: -3px;
+    color: #102f52;
+    font-variant-numeric: tabular-nums;
+  }
+  #unit { font-size: 22px; font-weight: 650; color: #58718a; }
+  #desc { margin: 7px 0 0; font-size: 14px; font-weight: 750; color: #29445f; }
+  #feels { margin-top: 4px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stats > div {
+    min-height: 70px;
+    background: rgba(255,255,255,.66);
+    border: 1px solid rgba(255,255,255,.8);
+    border-radius: 17px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    box-shadow: 0 5px 16px rgba(37,72,110,.045);
+    transition: transform .2s, background .2s;
+  }
+  .stats > div:active { transform: translateY(-2px); background: #fff; }
+  .stats span { font-size: 12px; color: #647b91; font-weight: 600; }
+  .stats strong { font-size: 16px; color: #183b5d; font-weight: 780; }
+  .forecast {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 7px;
+    text-align: center;
+  }
+  .forecast > div {
+    min-width: 0;
+    background: rgba(255,255,255,.7);
+    border: 1px solid rgba(255,255,255,.82);
+    border-radius: 15px;
+    padding: 11px 3px 10px;
+    font-size: 12px;
+    box-shadow: 0 5px 15px rgba(37,72,110,.04);
+  }
+  .forecast .ficon { font-size: 22px; margin: 7px 0; }
+  .forecast strong { color: #1d4265; font-size: 12px; }
+  .forecast small { color: #71869a; display: block; font-size: 10px; }
+  @keyframes drift {
+    from { transform: translate3d(-10px, 0, 0) scale(.95); }
+    to { transform: translate3d(25px, 28px, 0) scale(1.08); }
+  }
+  @keyframes weather-float {
+    0%, 100% { transform: translateY(0) rotate(-2deg); }
+    50% { transform: translateY(-6px) rotate(2deg); }
+  }
+  @keyframes card-in {
+    from { opacity: 0; transform: translateY(13px) scale(.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @media (max-width: 380px) {
+    body { padding: 12px; }
+    .widget { padding: 19px; border-radius: 25px; }
+    .current { gap: 12px; padding: 14px 12px; }
+    .icon { font-size: 56px; }
+    .forecast { gap: 5px; }
+    .forecast > div { padding-left: 1px; padding-right: 1px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: .01ms !important;
+    }
+  }
+
+</style>
+</head>
+<body>
+<main class="widget" aria-label="Weather widget">
+  <div class="search-wrap">
+    <input id="search" placeholder="Search city… e.g. Tokyo" autocomplete="off" aria-label="Search city">
+    <button id="locate" title="Use my location" aria-label="Use my location">◎</button>
+    <ul id="suggestions" hidden></ul>
+  </div>
+
+  <div class="top">
+    <div>
+      <h1 id="city">London</h1>
+      <p id="when" class="muted date-time">—</p>
+    </div>
+    <div class="unit-toggle">
+      <button id="cBtn" class="active">°C</button>
+      <button id="fBtn">°F</button>
+    </div>
+  </div>
+
+  <p id="status" class="status">Loading…</p>
+
+  <div class="current">
+    <div id="icon" class="icon">🌤️</div>
+    <div>
+      <div><span id="temp">--</span><span id="unit">°C</span></div>
+      <p id="desc">—</p>
+      <p id="feels" class="muted">Feels like --</p>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div><span>💧 Humidity</span><strong id="humidity">--</strong></div>
+    <div><span>💨 Wind</span><strong id="wind">--</strong></div>
+    <div><span>↑ High</span><strong id="high">--</strong></div>
+    <div><span>↓ Low</span><strong id="low">--</strong></div>
+  </div>
+
+  <h2>5-day forecast</h2>
+  <div id="forecast" class="forecast"></div>
+</main>
+
+<script>
+  const $ = id => document.getElementById(id);
+  let unit = 'C', data = null;
+  let place = { name: 'Kota', country: 'Rajasthan, India' };
+  const WEATHER_CACHE_KEY = 'weather-widget-last-successful-v1';
+  const DEFAULT_LOCATION = { latitude: 25.2138, longitude: 75.8648, name: 'Kota', country: 'Rajasthan, India' };
+
+  const descriptions = {0:'Clear sky',1:'Mainly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',48:'Fog',51:'Light drizzle',53:'Drizzle',55:'Drizzle',61:'Light rain',63:'Rain',65:'Heavy rain',71:'Light snow',73:'Snow',75:'Heavy snow',80:'Light showers',81:'Showers',82:'Heavy showers',95:'Thunderstorm',96:'Thunderstorm with hail',99:'Thunderstorm with hail'};
+
+  function iconFor(code, isDay = true) {
+    if (code === 0) return isDay ? '☀️' : '🌙';
+    if (code === 1 || code === 2) return isDay ? '🌤️' : '🌙';
+    if (code === 3) return '☁️';
+    if (code === 45 || code === 48) return '🌫️';
+    if ([51,53,55,80].includes(code)) return '🌦️';
+    if ([61,63,65,81,82].includes(code)) return '🌧️';
+    if ([71,73,75,77,85,86].includes(code)) return '❄️';
+    if ([95,96,99].includes(code)) return '⛈️';
+    return '🌤️';
+  }
+
+  const convert = c => unit === 'C' ? Math.round(c) : Math.round(c * 9 / 5 + 32);
+  const fmt = c => convert(c) + '°';
+
+  function readCachedWeather() {
+    try {
+      const saved = localStorage.getItem(WEATHER_CACHE_KEY);
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveCachedWeather(weather, savedPlace) {
+    try {
+      localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({
+        data: weather,
+        place: savedPlace,
+        savedAt: new Date().toISOString()
+      }));
+    } catch {
+      // The widget can still display live data if local storage is unavailable.
+    }
+  }
+
+  function render() {
+    if (!data) return;
+    const { current: c, daily: d } = data;
+    const isDay = c.is_day !== 0;
+
+    $('city').textContent = place.name + (place.country ? ', ' + place.country : '');
+    const weatherDate = new Date(c.time);
+    const dateParts = new Intl.DateTimeFormat('en-IN', {
+      weekday: 'long', day: '2-digit', month: 'short'
+    }).format(weatherDate);
+    const timeParts = new Intl.DateTimeFormat('en-IN', {
+      hour: '2-digit', minute: '2-digit', hour12: true
+    }).formatToParts(weatherDate);
+    const timeText = timeParts.map(part =>
+      part.type === 'dayPeriod' ? part.value.toUpperCase() : part.value
+    ).join('').replace(/\\s+/g, ' ').trim();
+    $('when').textContent = `${dateParts} · ${timeText}`;
+    $('icon').textContent = iconFor(c.weather_code, isDay);
+    $('temp').textContent = convert(c.temperature_2m);
+    $('unit').textContent = '°' + unit;
+    $('desc').textContent = descriptions[c.weather_code] || '—';
+    $('feels').textContent = 'Feels like ' + fmt(c.apparent_temperature);
+    $('humidity').textContent = c.relative_humidity_2m + '%';
+    $('wind').textContent = unit === 'C'
+      ? Math.round(c.wind_speed_10m) + ' km/h'
+      : Math.round(c.wind_speed_10m / 1.609) + ' mph';
+    $('high').textContent = fmt(d.temperature_2m_max[0]);
+    $('low').textContent = fmt(d.temperature_2m_min[0]);
+
+    $('forecast').innerHTML = d.time.slice(0, 5).map((t, i) => `
+      <div>
+        <small>${i === 0 ? 'Today' : new Date(t + 'T12:00:00').toLocaleDateString(undefined, { weekday:'short' })}</small>
+        <div class="ficon">${iconFor(d.weather_code[i])}</div>
+        <strong>${fmt(d.temperature_2m_max[i])}</strong><br>
+        <small>${fmt(d.temperature_2m_min[i])}</small>
+      </div>`).join('');
+  }
+
+  async function load(lat, lon, name, country) {
+    place = { name, country };
+    $('status').textContent = 'मौसम अपडेट हो रहा है…';
+    try {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=5`;
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error('Weather request failed');
+      const freshData = await res.json();
+      data = freshData;
+      saveCachedWeather(data, place);
+      $('status').textContent = '';
+    } catch {
+      const cached = readCachedWeather();
+      if (cached && cached.data) {
+        data = cached.data;
+        place = cached.place || place;
+        const savedTime = cached.savedAt ? new Date(cached.savedAt).toLocaleString() : '';
+        $('status').textContent = savedTime
+          ? 'ऑफ़लाइन: पिछला सफल मौसम डेटा (' + savedTime + ')'
+          : 'ऑफ़लाइन: पिछला सफल मौसम डेटा';
+      } else {
+        data = null;
+        $('status').textContent = 'इंटरनेट उपलब्ध नहीं है और अभी कोई पुराना मौसम डेटा सेव नहीं है।';
+      }
+    }
+    render();
+  }
+
+  // City search (Open-Meteo geocoding, no API key needed)
+  let timer;
+  $('search').addEventListener('input', e => {
+    clearTimeout(timer);
+    const q = e.target.value.trim();
+    if (q.length < 2) { $('suggestions').hidden = true; return; }
+    timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=en&format=json`);
+        const json = await res.json();
+        const results = json.results || [];
+        $('suggestions').innerHTML = results.map((r, i) =>
+          `<li><button data-i="${i}">${r.name}${r.admin1 ? ', ' + r.admin1 : ''}, ${r.country || ''}</button></li>`).join('');
+        $('suggestions').hidden = !results.length;
+        $('suggestions').querySelectorAll('button').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const r = results[btn.dataset.i];
+            $('suggestions').hidden = true;
+            $('search').value = r.name;
+            load(r.latitude, r.longitude, r.name, r.country || '');
+          });
+        });
+      } catch { $('suggestions').hidden = true; }
+    }, 300);
+  });
+
+  $('locate').addEventListener('click', () => {
+    if (!navigator.geolocation) { $('status').textContent = 'Geolocation isn’t supported in this browser.'; return; }
+    $('status').textContent = 'Locating…';
+    navigator.geolocation.getCurrentPosition(
+      pos => load(pos.coords.latitude, pos.coords.longitude, 'My location', ''),
+      () => { $('status').textContent = 'Location denied — search for a city instead.'; }
+    );
+  });
+
+  $('cBtn').addEventListener('click', () => { unit = 'C'; $('cBtn').classList.add('active'); $('fBtn').classList.remove('active'); render(); });
+  $('fBtn').addEventListener('click', () => { unit = 'F'; $('fBtn').classList.add('active'); $('cBtn').classList.remove('active'); render(); });
+
+  // Restore the last successful reading immediately, then request fresh Kota weather.
+  const cachedAtStartup = readCachedWeather();
+  if (cachedAtStartup && cachedAtStartup.data) {
+    data = cachedAtStartup.data;
+    place = cachedAtStartup.place || DEFAULT_LOCATION;
+    render();
+    $('status').textContent = 'सेव किया हुआ पिछला मौसम डेटा दिखाया जा रहा है; अपडेट की जाँच जारी है…';
+  }
+
+  load(
+    DEFAULT_LOCATION.latitude,
+    DEFAULT_LOCATION.longitude,
+    DEFAULT_LOCATION.name,
+    DEFAULT_LOCATION.country
+  );
+
+  // Refresh once per minute while this HTML page/WebView is actively running.
+  // Android may defer background widget updates; this timer is not a guarantee for the native widget.
+  setInterval(() => {
+    if (place.name === 'Kota') {
+      load(DEFAULT_LOCATION.latitude, DEFAULT_LOCATION.longitude, DEFAULT_LOCATION.name, DEFAULT_LOCATION.country);
+    }
+  }, 60 * 1000);
+</script>
+</body>
+</html>
